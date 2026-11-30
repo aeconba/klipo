@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "./config";
@@ -35,18 +36,37 @@ const PROGRESS_MARK = "[klipo]";
 const AUDIO_EXTENSIONS = ["mp3", "m4a", "aac", "ogg", "opus", "wav", "flac", "weba"];
 const SIDE_FILE_PATTERN = /\.(part|ytdl|temp|jpg|jpeg|png|webp|json|vtt|srt)$/i;
 
-const baseArgs = () => {
+const baseArgs = (cookiePath: string | null) => {
   const args = ["--no-playlist", "--no-warnings"];
-  if (config.ytDlpCookies) args.push("--cookies", config.ytDlpCookies);
+  if (cookiePath) args.push("--cookies", cookiePath);
+  if (config.ytDlpProxy) args.push("--proxy", config.ytDlpProxy);
+  if (config.ytDlpJsRuntime) args.push("--js-runtimes", config.ytDlpJsRuntime);
   if (config.ffmpegPath !== "ffmpeg") args.push("--ffmpeg-location", config.ffmpegPath);
   return args;
+};
+
+// yt-dlp writes refreshed cookies back to the file, but secret mounts (e.g. Render's /etc/secrets) are read-only.
+const withCookies = async <T,>(dir: string, work: (cookiePath: string | null) => Promise<T>) => {
+  if (!config.ytDlpCookies) return work(null);
+  await fs.mkdir(dir, { recursive: true });
+  const cookiePath = path.join(dir, `cookies-${randomUUID()}.txt`);
+  try {
+    await fs.copyFile(config.ytDlpCookies, cookiePath);
+  } catch {
+    return work(null);
+  }
+  try {
+    return await work(cookiePath);
+  } finally {
+    await fs.rm(cookiePath, { force: true });
+  }
 };
 
 const friendlyError = (error: unknown) => {
   const stderr = error instanceof ProcessError ? error.stderr : "";
   const rules: [RegExp, string][] = [
     [/Unsupported URL/i, "Bu site veya link desteklenmiyor."],
-    [/confirm you.?re not a bot|Sign in to confirm/i, "Platform bot doğrulaması istedi. Sunucuya çerez (YTDLP_COOKIES) eklemen gerekebilir."],
+    [/confirm you.?re not a bot|Sign in to confirm/i, "Platform bot doğrulaması istedi. Sunucu yöneticisinin çerez (YTDLP_COOKIES) eklemesi gerekiyor."],
     [/Private video|login required|requires authentication|log in|logged-in/i, "Bu içerik gizli ya da giriş gerektiriyor."],
     [/Video unavailable|has been removed|does not exist|404/i, "Bu içerik kaldırılmış veya bulunamadı."],
     [/Requested format is not available/i, "Seçtiğin kalite mevcut değil, başka bir kalite dene."],
@@ -70,7 +90,9 @@ const collectHeights = (info: YtDlpInfo) => {
 
 export const fetchMediaInfo = async (url: string): Promise<MediaInfo> => {
   try {
-    const { stdout } = await run(config.ytDlpPath, [...baseArgs(), "-J", url], { timeoutMs: 60_000 });
+    const { stdout } = await withCookies(config.workDir, (cookiePath) =>
+      run(config.ytDlpPath, [...baseArgs(cookiePath), "-J", url], { timeoutMs: 60_000 })
+    );
     const info = JSON.parse(stdout) as YtDlpInfo;
     const heights = collectHeights(info);
     const formats = info.formats?.length ? info.formats : [info];
@@ -140,8 +162,8 @@ const createProgressHandler = (job: Job, type: MediaType) => {
 };
 
 export const downloadMedia = async (job: Job, url: string, type: MediaType, quality: string) => {
-  const args = [
-    ...baseArgs(),
+  const buildArgs = (cookiePath: string | null) => [
+    ...baseArgs(cookiePath),
     "--newline",
     "--windows-filenames",
     "--progress-template",
@@ -153,11 +175,13 @@ export const downloadMedia = async (job: Job, url: string, type: MediaType, qual
   ];
   job.stage = "Bağlanılıyor";
   try {
-    await run(config.ytDlpPath, args, {
-      timeoutMs: 30 * 60_000,
-      onLine: createProgressHandler(job, type),
-      onSpawn: (child) => (job.child = child),
-    });
+    await withCookies(path.join(config.workDir, "cookies"), (cookiePath) =>
+      run(config.ytDlpPath, buildArgs(cookiePath), {
+        timeoutMs: 30 * 60_000,
+        onLine: createProgressHandler(job, type),
+        onSpawn: (child) => (job.child = child),
+      })
+    );
   } catch (error) {
     throw new Error(friendlyError(error));
   }

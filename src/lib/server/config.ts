@@ -12,6 +12,8 @@ export const config = {
   ffprobePath: process.env.FFPROBE_PATH || "ffprobe",
   sofficePath: process.env.SOFFICE_PATH || "soffice",
   ytDlpCookies: process.env.YTDLP_COOKIES || "",
+  ytDlpProxy: process.env.YTDLP_PROXY || "",
+  ytDlpJsRuntime: process.env.YTDLP_JS_RUNTIME ?? "node",
   workDir: process.env.WORK_DIR || path.join(os.tmpdir(), "klipo"),
   maxUploadBytes: numberFromEnv("MAX_UPLOAD_MB", 500) * 1024 * 1024,
   maxConcurrentJobs: numberFromEnv("MAX_CONCURRENT_JOBS", 4),
