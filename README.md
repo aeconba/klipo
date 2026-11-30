@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Klipo
 
-## Getting Started
+Linkten video/ses indirme (MP4 / MP3) ve dosya formatı dönüştürme sitesi.
+Next.js 15 + shadcn/ui + Tailwind v4.
 
-First, run the development server:
+## Neler var
+
+- **İndir:** YouTube, X, Instagram, TikTok ve yt-dlp'nin desteklediği 1000+ siteden MP4 (4K'ya kadar kalite seçimi) veya MP3 (128–320 kbps).
+- **Dönüştür:** Sürükle-bırak, çoklu dosya, yükleme ve işlem ilerleme çubuğu.
+  - Video → MP4, WEBM, MKV, MOV, AVI, GIF, MP3, WAV, M4A, OGG, FLAC
+  - Ses → MP3, WAV, OGG, FLAC, M4A, AAC, OPUS
+  - Görsel → PNG, JPG, WEBP, BMP, GIF, TIFF, ICO, AVIF, PDF
+  - Belge (DOCX, ODT, RTF, TXT, HTML…) → PDF, DOCX, ODT, RTF, TXT, HTML, EPUB
+  - Tablo (XLSX, XLS, ODS, CSV) → XLSX, ODS, CSV, PDF, HTML
+  - Sunum (PPTX, PPT, ODP) → PPTX, ODP, PDF
+- Açık/koyu tema, mobil uyumlu. Dosyalar 30 dk sonra sunucudan otomatik silinir.
+
+## Gereksinimler
+
+Sunucuda şu programlar kurulu olmalı:
+
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp): `pip install -U yt-dlp` (sık güncelle, siteler değiştikçe kırılabilir)
+- [ffmpeg](https://ffmpeg.org/)
+- [LibreOffice](https://www.libreoffice.org/) (belge/tablo/sunum dönüştürme için)
+
+## Çalıştırma
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+http://localhost:3000
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Docker ile (önerilen)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+docker build -t klipo .
+docker run -p 3000:3000 klipo
+```
 
-## Learn More
+> Vercel/Netlify gibi serverless ortamlarda çalışmaz (ffmpeg/yt-dlp/LibreOffice ve uzun süren işler gerekir).
+> Bir VPS, Railway, Render, Fly.io veya Coolify gibi Docker çalıştırabilen bir yere deploy et.
 
-To learn more about Next.js, take a look at the following resources:
+Ayarlar için `.env.example` dosyasına bak.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Mimari
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `src/app/api/info`: linkin bilgilerini getirir (başlık, kapak, süre, kaliteler)
+- `src/app/api/download`: indirme işini başlatır
+- `src/app/api/convert`: dosyayı stream olarak yükler ve dönüştürme işini başlatır
+- `src/app/api/jobs/[id]`: iş durumu (ilerleme), `…/file`: hazır dosyayı indirir
+- `src/lib/server/*`: yt-dlp, ffmpeg ve LibreOffice sarmalayıcıları, bellek içi iş kuyruğu, iç ağ (SSRF) koruması
 
-## Deploy on Vercel
+## Not
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+YouTube gibi platformlar sunucu IP'lerinden gelen istekleri bazen "bot değilim" doğrulamasına takar.
+Böyle olursa tarayıcından aldığın çerezleri `YTDLP_COOKIES` ile ver.
+Yalnızca indirme hakkına sahip olduğun içerikleri indir.

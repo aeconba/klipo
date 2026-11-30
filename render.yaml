@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: klipo
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: MAX_CONCURRENT_JOBS
+        value: "1"
+      - key: MAX_UPLOAD_MB
+        value: "100"
+      - key: JOB_TTL_MINUTES
+        value: "15"
